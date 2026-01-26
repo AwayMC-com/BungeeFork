@@ -29,6 +29,10 @@ public abstract class EntityMap
     {
         switch ( version )
         {
+            case ProtocolConstants.MINECRAFT_1_7_2:
+                return EntityMap_1_7_2.INSTANCE;
+            case ProtocolConstants.MINECRAFT_1_7_6:
+                return EntityMap_1_7_6.INSTANCE;
             case ProtocolConstants.MINECRAFT_1_8:
                 return EntityMap_1_8.INSTANCE;
             case ProtocolConstants.MINECRAFT_1_9:
@@ -49,7 +53,6 @@ public abstract class EntityMap
                 return EntityMap_1_12_1.INSTANCE;
             case ProtocolConstants.MINECRAFT_1_13:
             case ProtocolConstants.MINECRAFT_1_13_1:
-            case ProtocolConstants.MINECRAFT_1_13_2:
                 return EntityMap_1_13.INSTANCE;
             case ProtocolConstants.MINECRAFT_1_14:
             case ProtocolConstants.MINECRAFT_1_14_1:
@@ -309,12 +312,6 @@ public abstract class EntityMap
 
     private static void readSkipSlot(ByteBuf packet, int protocolVersion)
     {
-        if ( ( protocolVersion >= ProtocolConstants.MINECRAFT_1_13_2 ) ? packet.readBoolean() : packet.readShort() != -1 )
-        {
-            if ( protocolVersion >= ProtocolConstants.MINECRAFT_1_13_2 )
-            {
-                DefinedPacket.readVarInt( packet );
-            }
             packet.skipBytes( ( protocolVersion >= ProtocolConstants.MINECRAFT_1_13 ) ? 1 : 3 ); // byte vs byte, short
 
             int position = packet.readerIndex();
@@ -328,7 +325,6 @@ public abstract class EntityMap
                     throw new RuntimeException( tag.error() );
                 }
             }
-        }
     }
 
     // Handles simple packets

@@ -20,9 +20,7 @@ import java.io.DataInput;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import net.md_5.bungee.ServerConnection;
 import net.md_5.bungee.ServerConnection.KeepAliveData;
@@ -183,7 +181,8 @@ public class DownstreamBridge extends PacketHandler
         switch ( objective.getAction() )
         {
             case 0:
-                serverScoreboard.addObjective( new Objective( objective.getName(), objective.getValue(), objective.getType().toString() ) );
+                //serverScoreboard.addObjective( new Objective( objective.getName(), objective.getValue(), objective.getType().toString() ) );
+                serverScoreboard.addObjective( new Objective( objective.getName(), objective.getValue(), objective.getType() != null ? objective.getType().toString() : null ) ); // Travertine - 1.7 protocol support
                 break;
             case 1:
                 serverScoreboard.removeObjective( objective.getName() );
@@ -193,7 +192,8 @@ public class DownstreamBridge extends PacketHandler
                 if ( oldObjective != null )
                 {
                     oldObjective.setValue( objective.getValue() );
-                    oldObjective.setType( objective.getType().toString() );
+                    //oldObjective.setType( objective.getType().toString() );
+                    oldObjective.setType( objective.getType() != null ? objective.getType().toString() : null ); // Travertine - 1.7 protocol support
                 }
                 break;
             default:
@@ -292,6 +292,8 @@ public class DownstreamBridge extends PacketHandler
 
         if ( pluginMessage.getTag().equals( con.getPendingConnection().getVersion() >= ProtocolConstants.MINECRAFT_1_13 ? "minecraft:brand" : "MC|Brand" ) )
         {
+            if ( con.getPendingConnection().getVersion() >= ProtocolConstants.MINECRAFT_1_8 )
+            {
             ByteBuf brand = Unpooled.wrappedBuffer( pluginMessage.getData() );
             String serverBrand = DefinedPacket.readString( brand );
             brand.release();
@@ -302,6 +304,17 @@ public class DownstreamBridge extends PacketHandler
             DefinedPacket.writeString( bungee.getName() + " (" + bungee.getVersion() + ")" + " <- " + serverBrand, brand );
             pluginMessage.setData( DefinedPacket.toArray( brand ) );
             brand.release();
+            // changes in the packet are ignored so we need to send it manually
+            con.unsafe().sendPacket( pluginMessage );
+            throw CancelSendSignal.INSTANCE;
+            } else
+            {
+                String serverBrand = new String( pluginMessage.getData(), "UTF-8" );
+
+                Preconditions.checkState( !serverBrand.contains( bungee.getName() ), "Cannot connect proxy to itself!" );
+
+                pluginMessage.setData( ( bungee.getName() + " (" + bungee.getVersion() + ")" + " <- " + serverBrand ).getBytes( "UTF-8" ) );
+            }
             // changes in the packet are ignored so we need to send it manually
             con.unsafe().sendPacket( pluginMessage );
             throw CancelSendSignal.INSTANCE;
@@ -652,23 +665,6 @@ public class DownstreamBridge extends PacketHandler
                     return input.getText();
                 }
             } );
-        } else
-        {
-            String last = con.getLastCommandTabbed();
-            if ( last != null )
-            {
-                String commandName = last.toLowerCase( Locale.ROOT );
-                commands.addAll( bungee.getPluginManager().getCommands().stream()
-                        .filter( (entry) ->
-                        {
-                            String lowerCase = entry.getKey().toLowerCase( Locale.ROOT );
-                            return lowerCase.startsWith( commandName ) && entry.getValue().hasPermission( con ) && !bungee.getDisabledCommands().contains( lowerCase );
-                        } )
-                        .map( (stringCommandEntry) -> '/' + stringCommandEntry.getKey() )
-                        .collect( Collectors.toList() ) );
-                commands.sort( null );
-                con.setLastCommandTabbed( null );
-            }
         }
 
         TabCompleteResponseEvent tabCompleteResponseEvent = new TabCompleteResponseEvent( server, con, new ArrayList<>( commands ) );

@@ -13,6 +13,7 @@ public class ServerUnique extends TabList
 {
 
     private final Collection<UUID> uuids = new HashSet<>();
+    private final Collection<String> usernames = new HashSet<>(); // Support for <=1.7.9
 
     public ServerUnique(ProxiedPlayer player)
     {
@@ -26,10 +27,22 @@ public class ServerUnique extends TabList
         {
             if ( playerListItem.getAction() == PlayerListItem.Action.ADD_PLAYER )
             {
-                uuids.add( item.getUuid() );
+                if ( item.getUuid() != null )
+                {
+                    uuids.add( item.getUuid() );
+                } else
+                {
+                    usernames.add( item.getUsername() );
+                }
             } else if ( playerListItem.getAction() == PlayerListItem.Action.REMOVE_PLAYER )
             {
-                uuids.remove( item.getUuid() );
+                if ( item.getUuid() != null )
+                {
+                    uuids.remove( item.getUuid() );
+                } else
+                {
+                    usernames.remove( item.getUsername() );
+                }
             }
         }
         player.unsafe().sendPacket( playerListItem );
@@ -70,26 +83,47 @@ public class ServerUnique extends TabList
     @Override
     public void onServerChange()
     {
+        PlayerListItem packet = new PlayerListItem();
+        packet.setAction( PlayerListItem.Action.REMOVE_PLAYER );
+        PlayerListItem.Item[] items = new PlayerListItem.Item[ uuids.size() + usernames.size() ];
+        int i = 0;
+        for ( UUID uuid : uuids )
+        {
+            PlayerListItem.Item item = items[i++] = new PlayerListItem.Item();
+            item.setUuid( uuid );
+        }
+        for ( String username : usernames )
+        {
+            PlayerListItem.Item item = items[i++] = new PlayerListItem.Item();
+            item.setUsername( username );
+            item.setDisplayName( username );
+        }
+        packet.setItems( items );
         if ( player.getPendingConnection().getVersion() >= ProtocolConstants.MINECRAFT_1_19_3 )
         {
-            PlayerListItemRemove packet = new PlayerListItemRemove();
-            packet.setUuids( uuids.stream().toArray( UUID[]::new ) );
+            PlayerListItemRemove packet1 = new PlayerListItemRemove();
+            packet1.setUuids( uuids.stream().toArray( UUID[]::new ) );
+            player.unsafe().sendPacket( packet1 );
+        } else if ( player.getPendingConnection().getVersion() >= ProtocolConstants.MINECRAFT_1_8 )
+        {
             player.unsafe().sendPacket( packet );
         } else
         {
-            PlayerListItem packet = new PlayerListItem();
-            packet.setAction( PlayerListItem.Action.REMOVE_PLAYER );
-            PlayerListItem.Item[] items = new PlayerListItem.Item[ uuids.size() ];
-            int i = 0;
-            for ( UUID uuid : uuids )
+            // Split up the packet
+            for ( PlayerListItem.Item item : packet.getItems() )
             {
-                PlayerListItem.Item item = items[i++] = new PlayerListItem.Item();
-                item.setUuid( uuid );
+                PlayerListItem p2 = new PlayerListItem();
+                p2.setAction( packet.getAction() );
+
+                p2.setItems( new PlayerListItem.Item[]
+                        {
+                                item
+                        } );
+                player.unsafe().sendPacket( p2 );
             }
-            packet.setItems( items );
-            player.unsafe().sendPacket( packet );
         }
         uuids.clear();
+        usernames.clear();
     }
 
     @Override
